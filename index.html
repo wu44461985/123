@@ -309,7 +309,7 @@
                             <span>呈奏聖上</span>
                         </button>
                     </div>
-                    <p id="sttStatus" class="text-[11px] text-medieval-parchmentMuted">提示：支援瀏覽器語音辨識（中文 zh-TW）與語音朗讀；若環境不支援麥克風，亦可直接輸入文字互動。</p>
+                    <p id="sttStatus" class="text-[11px] text-medieval-parchmentMuted">提示：支援瀏覽器語音辨識（中文 zh-TW）與語音朗讀；已啟用男聲篩選並封鎖女聲備援。</p>
                 </div>
             </div>
         </section>
@@ -681,7 +681,7 @@
             osc.stop(audioCtx.currentTime + 0.25);
         }
 
-        // --- Virtual Avatar & Voice System (TTS + STT + Bilingual) ---
+        // --- Virtual Avatar & Voice System (TTS + STT + Bilingual + Strict Male Voice) ---
         let voiceOutputEnabled = true;
         let recognition = null;
         let isListening = false;
@@ -705,7 +705,7 @@
                     cost: '「世人稱吾為『蘇格蘭人之錘』，吾以鐵血攻陷貝里克、處決反抗者，以為恐懼能換來永恆服從——結果卻點燃了蘇格蘭數十年的仇恨烈焰，直到吾病逝於征途仍未平息。這就是放縱怒火的代價！」',
                     default: '「吾已聽見你的心聲。記住：真正的王者從不讓怒氣替自己做決定。先啟動內心的『模範議會』，讓理智、感受與長遠後果三方辯論，再揮出你最精準的一劍。」'
                 },
-                sttPrompt: '提示：支援瀏覽器語音辨識（中文 zh-TW）與語音朗讀；若環境不支援麥克風，亦可直接輸入文字互動。'
+                sttPrompt: '提示：支援瀏覽器語音辨識（中文 zh-TW）與語音朗讀；已啟用男聲篩選並封鎖女聲備援。'
             },
             en: {
                 moods: {
@@ -722,7 +722,7 @@
                     cost: '"Men call me the Hammer of the Scots. With iron and fire I took Berwick and struck down rebels, believing fear would forge eternal obedience. Instead, I kindled decades of vengeance that burned long after my dying breath. Such is the price of unbridled wrath."',
                     default: '"I have heard your words. Remember: a true sovereign never lets rage sign his decrees. Summon the Model Parliament within your mind—let reason, feeling, and foresight debate before you draw your sword."'
                 },
-                sttPrompt: 'Tip: Browser speech recognition (English en-GB) and voice synthesis are supported. You may also type directly.'
+                sttPrompt: 'Tip: Browser speech recognition (English en-GB) and strict male voice synthesis are enabled.'
             }
         };
 
@@ -809,73 +809,75 @@
             const voices = window.speechSynthesis.getVoices();
             if (!voices || voices.length === 0) return null;
 
+            const femaleBlocklist = [
+                'female', 'woman', 'girl', 'lady',
+                'mei-jia', 'meijia', 'hsiao-chen', 'hsiaochen', 'hsiao-yu', 'xiaoxiao', 'xiaoyi',
+                'hanhan', 'ting-ting', 'tingting', 'sin-ji', 'sinji', 'lili', 'yaoyao',
+                'samantha', 'victoria', 'karen', 'moira', 'tessa', 'fiona', 'kate', 'serena',
+                'zira', 'hazel', 'susan', 'aria', 'jenny', 'michelle', 'olivia'
+            ];
+
+            const isFemale = (v) => {
+                const name = (v.name || '').toLowerCase();
+                return femaleBlocklist.some(kw => name.includes(kw));
+            };
+
             if (lang === 'en') {
-                const enMaleKeywords = ['daniel', 'george', 'oliver', 'arthur', 'male', 'ryan', 'david', 'mark', 'guy', 'james'];
-                const enVoices = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('en'));
+                const enMaleKeywords = ['daniel', 'george', 'oliver', 'arthur', 'male', 'ryan', 'david', 'mark', 'guy', 'james', 'thomas', 'lee'];
+                const enVoices = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('en') && !isFemale(v));
 
-                const gbMale = enVoices.find(v =>
-                    v.lang.toLowerCase().includes('gb') &&
-                    enMaleKeywords.some(kw => v.name.toLowerCase().includes(kw))
-                );
-                if (gbMale) return gbMale;
+                const picked =
+                    enVoices.find(v => v.lang.toLowerCase().includes('gb') && enMaleKeywords.some(kw => v.name.toLowerCase().includes(kw))) ||
+                    enVoices.find(v => enMaleKeywords.some(kw => v.name.toLowerCase().includes(kw))) ||
+                    enVoices.find(v => v.lang.toLowerCase().includes('gb')) ||
+                    enVoices[0] ||
+                    null;
 
-                const anyEnMale = enVoices.find(v =>
-                    enMaleKeywords.some(kw => v.name.toLowerCase().includes(kw))
-                );
-                if (anyEnMale) return anyEnMale;
-
-                return enVoices.find(v => v.lang.toLowerCase().includes('gb')) || enVoices[0] || null;
+                console.log('[TTS EN]', picked ? `${picked.name} (${picked.lang})` : 'No non-female EN voice found');
+                return picked;
             }
 
-            // 加強中文男聲比對（涵蓋 zh-TW / zh-CN / zh-HK 常見男聲與關鍵字）
             const zhMaleKeywords = [
                 'yunjhe', 'zhiwei', 'danny', 'kangkang', 'yunyang', 'yunjian', 'yunxi', 'yunhao',
                 'eddy', 'male', 'man', 'boy', '男'
             ];
-            const zhFemaleKeywords = [
-                'mei-jia', 'meijia', 'hsiao-chen', 'hsiaochen', 'xiaoxiao', 'xiaoyi', 'hanhan',
-                'ting-ting', 'tingting', 'sin-ji', 'sinji', 'female', 'woman', 'girl', '女'
-            ];
+            const zhVoices = voices.filter(v => v.lang && v.lang.toLowerCase().includes('zh') && !isFemale(v));
 
-            const zhVoices = voices.filter(v => v.lang && v.lang.toLowerCase().includes('zh'));
+            const picked =
+                zhVoices.find(v => v.lang.toLowerCase().includes('tw') && zhMaleKeywords.some(kw => v.name.toLowerCase().includes(kw))) ||
+                zhVoices.find(v => zhMaleKeywords.some(kw => v.name.toLowerCase().includes(kw))) ||
+                zhVoices.find(v => v.lang.toLowerCase().includes('tw')) ||
+                zhVoices[0] ||
+                null;
 
-            // 1. 優先 zh-TW 男聲
-            const twMale = zhVoices.find(v =>
-                v.lang.toLowerCase().includes('tw') &&
-                zhMaleKeywords.some(kw => v.name.toLowerCase().includes(kw))
-            );
-            if (twMale) return twMale;
-
-            // 2. 其次任何中文男聲
-            const anyZhMale = zhVoices.find(v =>
-                zhMaleKeywords.some(kw => v.name.toLowerCase().includes(kw))
-            );
-            if (anyZhMale) return anyZhMale;
-
-            // 3. 若找不到明確男聲，盡量避開明顯女聲
-            const nonFemaleZh = zhVoices.find(v =>
-                !zhFemaleKeywords.some(kw => v.name.toLowerCase().includes(kw))
-            );
-            if (nonFemaleZh) return nonFemaleZh;
-
-            return zhVoices.find(v => v.lang.toLowerCase().includes('tw')) || zhVoices[0] || null;
+            console.log('[TTS ZH]', picked ? `${picked.name} (${picked.lang})` : 'No non-female ZH voice found');
+            return picked;
         }
 
         function speakText(text) {
             if (!voiceOutputEnabled || !('speechSynthesis' in window)) return;
             window.speechSynthesis.cancel();
 
+            const selectedVoice = getPreferredMaleVoice(currentKingLang);
+            const statusEl = document.getElementById('sttStatus');
+            if (!selectedVoice) {
+                if (statusEl) {
+                    statusEl.textContent = currentKingLang === 'en'
+                        ? 'No male English voice installed on this device.'
+                        : '此裝置目前沒有可用的中文男聲語音包（已封鎖女聲備援）。';
+                }
+                return;
+            }
+
             const cleanText = text.replace(/[「」—•"]/g, ' ');
             const utterance = new SpeechSynthesisUtterance(cleanText);
             utterance.lang = currentKingLang === 'en' ? 'en-GB' : 'zh-TW';
+            utterance.voice = selectedVoice;
 
             const pitchSlider = document.getElementById('pitchSlider');
             const rateSlider = document.getElementById('rateSlider');
             utterance.pitch = pitchSlider ? parseFloat(pitchSlider.value) : 0.75;
             utterance.rate = rateSlider ? parseFloat(rateSlider.value) : 0.92;
-
-            const selectedVoice = getPreferredMaleVoice(currentKingLang);
-            if (selectedVoice) utterance.voice = selectedVoice;
 
             const wrapper = document.getElementById('kingAvatarWrapper');
             const indicator = document.getElementById('speakingIndicator');
