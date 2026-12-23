@@ -827,19 +827,36 @@
                 return enVoices.find(v => v.lang.toLowerCase().includes('gb')) || enVoices[0] || null;
             }
 
-            const maleKeywords = ['yunjhe', 'zhiwei', 'danny', 'male', 'man', 'boy', 'kangkang', 'yunyang', 'yunjian', '男'];
+            // 加強中文男聲比對（涵蓋 zh-TW / zh-CN / zh-HK 常見男聲與關鍵字）
+            const zhMaleKeywords = [
+                'yunjhe', 'zhiwei', 'danny', 'kangkang', 'yunyang', 'yunjian', 'yunxi', 'yunhao',
+                'eddy', 'male', 'man', 'boy', '男'
+            ];
+            const zhFemaleKeywords = [
+                'mei-jia', 'meijia', 'hsiao-chen', 'hsiaochen', 'xiaoxiao', 'xiaoyi', 'hanhan',
+                'ting-ting', 'tingting', 'sin-ji', 'sinji', 'female', 'woman', 'girl', '女'
+            ];
+
             const zhVoices = voices.filter(v => v.lang && v.lang.toLowerCase().includes('zh'));
 
+            // 1. 優先 zh-TW 男聲
             const twMale = zhVoices.find(v =>
                 v.lang.toLowerCase().includes('tw') &&
-                maleKeywords.some(kw => v.name.toLowerCase().includes(kw))
+                zhMaleKeywords.some(kw => v.name.toLowerCase().includes(kw))
             );
             if (twMale) return twMale;
 
+            // 2. 其次任何中文男聲
             const anyZhMale = zhVoices.find(v =>
-                maleKeywords.some(kw => v.name.toLowerCase().includes(kw))
+                zhMaleKeywords.some(kw => v.name.toLowerCase().includes(kw))
             );
             if (anyZhMale) return anyZhMale;
+
+            // 3. 若找不到明確男聲，盡量避開明顯女聲
+            const nonFemaleZh = zhVoices.find(v =>
+                !zhFemaleKeywords.some(kw => v.name.toLowerCase().includes(kw))
+            );
+            if (nonFemaleZh) return nonFemaleZh;
 
             return zhVoices.find(v => v.lang.toLowerCase().includes('tw')) || zhVoices[0] || null;
         }
